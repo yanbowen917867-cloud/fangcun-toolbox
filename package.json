@@ -1,0 +1,11 @@
+{
+  "name": "fangcun-toolbox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "方寸工具箱 — 纯本地、离线可用的中文小工具集合",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "build": "node scripts/build-single.mjs"
+  }
+}
