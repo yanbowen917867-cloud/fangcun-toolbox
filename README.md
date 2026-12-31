@@ -101,6 +101,8 @@ node scripts/build-single.mjs
 输出 `dist/fangcun-toolbox.html`：CSS、全部 JS、favicon 都内联在一个文件里，可直接双击运行或发给别人。
 单文件版没有 PWA（manifest 已移除，Service Worker 不会注册），页脚的「使用说明 / MIT 协议」会变成纯文本，避免断链。
 
+已经构建好的单文件版作为 GitHub Release 附件发布，可在 [Releases](../../releases) 页面直接下载；`dist/` 本身仍留在 `.gitignore` 中，不进入源码树。
+
 ## 部署到 GitHub Pages
 
 1. 新建仓库（例如 `fangcun-toolbox`），把本项目文件推送到 `main` 分支（`dist/` 与 `node_modules/` 已在 `.gitignore` 中忽略）
