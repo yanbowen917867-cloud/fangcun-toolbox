@@ -1,7 +1,7 @@
 // 方寸工具箱 Service Worker：缓存应用外壳，支持离线打开（仅 http/https 下生效）。
 'use strict';
 
-const CACHE_NAME = 'fangcun-toolbox-v1';
+const CACHE_NAME = 'fangcun-toolbox-v2';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,12 @@ const ASSETS = [
   './js/core/hash.js',
   './js/core/calctools.js',
   './js/core/qr.js',
+  './js/core/regex.js',
+  './js/core/radix.js',
+  './js/core/color.js',
+  './js/core/jwt.js',
+  './js/core/csv.js',
+  './js/core/units.js',
   './js/tools.js',
   './js/app.js',
   './manifest.webmanifest',

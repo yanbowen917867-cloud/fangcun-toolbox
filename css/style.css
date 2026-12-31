@@ -513,6 +513,7 @@ button, input, select, textarea { font-family: inherit; }
 .select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .input-num { width: 112px; }
 .input-wide { width: 230px; max-width: 100%; }
+.input-full { width: 100%; }
 
 .options-bar {
   display: flex;
@@ -706,6 +707,21 @@ input[type="color"] { width: 38px; height: 32px; padding: 2px; border: 1px solid
 }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 .toast.is-error { background: var(--err); color: #ffffff; }
+
+/* v1.1 新增：正则、颜色等 */
+
+.badge-neutral { background: var(--surface-2); color: var(--ink-2); }
+
+.regex-view { margin-top: 4px; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; }
+.regex-mark { padding: 0 2px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); }
+
+.match-list { max-height: 220px; margin: 10px 0 0; padding: 12px 14px 12px 32px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-elev); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75; }
+.match-list li { overflow-wrap: anywhere; }
+.match-list code { font: inherit; color: var(--ink); }
+.match-index { margin-left: 8px; color: var(--ink-3); }
+.match-more { margin-left: -18px; list-style: none; color: var(--ink-3); }
+
+.color-swatch { height: 76px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 
 /* ------------------------------------------------------------------ 响应式 */
 

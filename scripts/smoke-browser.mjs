@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 浏览器端冒烟测试：启动本地静态服务器 + 无头 Chrome/Edge，逐个验证 19 个工具、全局交互与单文件版，并输出截图。
+// 浏览器端冒烟测试：启动本地静态服务器 + 无头 Chrome/Edge，逐个验证 26 个工具、全局交互与单文件版，并输出截图。
 // 用法：node scripts/smoke-browser.mjs
 // 依赖：Node.js 22+（内置 WebSocket / fetch）与本机 Chrome 或 Edge（可用环境变量 CHROME_PATH 指定路径）。
 import http from 'node:http';
@@ -240,10 +240,12 @@ await send('Page.navigate', { url: BASE + '/index.html' });
 await waitFor(`document.readyState === 'complete' && document.querySelectorAll('.tool-card').length > 0`);
 
 console.log('\n[首页与全局交互]');
-await test('首页展示 19 个工具卡片与品牌区', async () => {
-  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 19);
+await test('首页展示 26 个工具卡片与品牌区', async () => {
+  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 26);
   assert.equal(await js(`document.querySelectorAll('.chip').length`), 6);
   assert.equal(await js(`document.querySelectorAll('.chips a.chip').length`), 1);
+  const chipTexts = await js(`[...document.querySelectorAll('.chips .chip')].map((node) => node.textContent)`);
+  assert.deepEqual(chipTexts, ['全部26', '收藏0', '文本7', '开发12', '图片2', '计算5']);
   assert.match(await js(`document.title`), /方寸工具箱/);
   assert.match(await js(`document.querySelector('.hero h1').textContent`), /方寸之间/);
 });
@@ -261,8 +263,9 @@ await test('搜索：实时过滤、下拉结果、空结果提示与恢复', as
       heading: document.getElementById('tools-title').textContent
     };
   })()`);
-  assert.equal(found.cards, 1);
-  assert.ok(found.items.some((text) => text.includes('JSON')));
+  // 「JSON 格式化」与「CSV 转 JSON / Markdown」都应命中
+  assert.equal(found.cards, 2);
+  assert.ok(found.items.some((text) => text.includes('JSON 格式化')));
   assert.equal(found.expanded, 'true');
   assert.equal(found.heading, '搜索结果');
 
@@ -286,7 +289,7 @@ await test('搜索：实时过滤、下拉结果、空结果提示与恢复', as
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.blur();
   })()`);
-  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 19);
+  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 26);
 });
 
 await test('搜索：回车打开第一个结果并清空搜索框', async () => {
@@ -302,16 +305,16 @@ await test('搜索：回车打开第一个结果并清空搜索框', async () =>
   assert.equal(await js(`document.getElementById('search').value`), '');
 });
 
-await test('分类筛选：文本分类 6 个工具，全部恢复 19 个', async () => {
+await test('分类筛选：文本分类 7 个工具，全部恢复 26 个', async () => {
   await openHome();
   const text = await js(`(() => {
     [...document.querySelectorAll('.chip')].find((button) => button.textContent.startsWith('文本')).click();
     return { cards: document.querySelectorAll('.tool-card').length, heading: document.getElementById('tools-title').textContent };
   })()`);
-  assert.equal(text.cards, 6);
+  assert.equal(text.cards, 7);
   assert.equal(text.heading, '文本');
   await js(`[...document.querySelectorAll('.chip')].find((button) => button.textContent.startsWith('全部')).click()`);
-  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 19);
+  assert.equal(await js(`document.querySelectorAll('.tool-card').length`), 26);
 });
 
 await test('收藏：工具页切换、localStorage 持久化、收藏页展示', async () => {
@@ -749,6 +752,279 @@ await test('随机抽签与分组：抽签结果与 4 人均分 2 组', async ()
   assert.match(groups, /第 2 组（2 人）/);
 });
 
+/* ------------------------------------------------------------ v1.1 新工具 */
+
+console.log('\n[新工具：正则 / 进制 / 颜色 / JWT / CSV / 单位 / 水印]');
+
+await openTool('regex');
+await test('正则表达式测试：匹配高亮、分组列表与替换', async () => {
+  const match = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '测试匹配').click();
+    return {
+      summary: panel.querySelector('.diff-summary').textContent,
+      marks: [...panel.querySelectorAll('.regex-mark')].map((n) => n.textContent),
+      items: panel.querySelectorAll('.match-list li').length,
+      first: panel.querySelector('.match-list li').textContent
+    };
+  })()`);
+  assert.equal(match.summary, '共 4 个匹配。');
+  assert.deepEqual(match.marks, ['20261231', '13812345678', '99', '50']);
+  assert.equal(match.items, 4);
+  assert.match(match.first, /位置 3/);
+
+  const replaced = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelectorAll('input.input')[1].value = 'NUM';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '替换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.equal(replaced, '订单 NUM，电话 NUM，金额 NUM.NUM');
+
+  const grouped = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelectorAll('input.input')[0].value = '(\\\\d+)-(\\\\d+)';
+    panel.querySelector('textarea').value = '10-20';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '测试匹配').click();
+    return panel.querySelector('.match-list li').textContent;
+  })()`);
+  assert.match(grouped, /分组：“10”、“20”/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelectorAll('input.input')[0].value = '[';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '测试匹配').click();
+    return panel.querySelector('.error').textContent;
+  })()`);
+  assert.match(error, /正则表达式有误/);
+});
+
+await openTool('radix');
+await test('进制转换：常用进制、自定义进制与大整数', async () => {
+  const first = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    return { out: panel.querySelector('textarea.output').value, input: panel.querySelector('input.input').value };
+  })()`);
+  assert.equal(first.input, '255');
+  assert.match(first.out, /二进制 \(2\)：11111111/);
+  assert.match(first.out, /十六进制 \(16\)：ff/);
+  assert.match(first.out, /三十二进制 \(32\)：7v/);
+
+  const custom = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = 'ff';
+    panel.querySelector('select').value = '16';
+    panel.querySelector('input[type=number]').value = '7';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(custom, /十进制 \(10\)：255/);
+  assert.match(custom, /自定义进制 \(7\)：513/);
+
+  const big = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = 'ffffffffffffffff';
+    panel.querySelector('select').value = '16';
+    panel.querySelector('input[type=number]').value = '';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(big, /十进制 \(10\)：18446744073709551615/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = '2';
+    panel.querySelector('select').value = '2';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('.error').textContent;
+  })()`);
+  assert.match(error, /不是有效的 2 进制数/);
+});
+
+await openTool('color');
+await test('颜色转换：HEX / RGB / HSL 与对比度', async () => {
+  const first = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    return { out: panel.querySelector('textarea.output').value, swatch: panel.querySelector('.color-swatch').style.background };
+  })()`);
+  assert.match(first.out, /HEX：#c8502e/);
+  assert.match(first.out, /RGB：rgb\(200, 80, 46\)/);
+  assert.match(first.out, /相对亮度：/);
+  assert.ok(first.swatch.length > 0);
+
+  const rgb = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = 'rgb(255, 0, 0)';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(rgb, /HEX：#ff0000/);
+  assert.match(rgb, /HSL：hsl\(0, 100%, 50%\)/);
+  assert.match(rgb, /与黑色对比度：/);
+
+  const hsl = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = 'hsl(120, 100%, 50%)';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(hsl, /HEX：#00ff00/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = '#12';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return { err: panel.querySelector('.error').textContent, out: panel.querySelector('textarea.output').value };
+  })()`);
+  assert.match(error.err, /HEX 颜色格式/);
+  assert.equal(error.out, '');
+});
+
+await openTool('jwt');
+await test('JWT 解码：Header / Payload、签名与状态徽标', async () => {
+  const result = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '填入示例').click();
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '解码').click();
+    return { out: panel.querySelector('textarea.output').value, badge: panel.querySelector('.badge').textContent };
+  })()`);
+  assert.match(result.out, /"alg": "HS256"/);
+  assert.match(result.out, /"name": "John Doe"/);
+  assert.match(result.out, /算法：HS256/);
+  assert.match(result.out, /签发时间：/);
+  assert.match(result.badge, /未设置过期时间/);
+
+  const expired = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    const encode = (value) => btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    panel.querySelector('textarea').value = encode({ alg: 'none', typ: 'JWT' }) + '.' + encode({ exp: 1 }) + '.';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '解码').click();
+    return panel.querySelector('.badge').textContent;
+  })()`);
+  assert.match(expired, /已过期/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('textarea').value = 'not-a-jwt';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '解码').click();
+    return panel.querySelector('.error').textContent;
+  })()`);
+  assert.match(error, /应为 header\.payload\.signature 三段/);
+});
+
+await openTool('csv');
+await test('CSV 转 JSON / Markdown：引号、表头与格式切换', async () => {
+  const json = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '填入示例').click();
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return { out: panel.querySelector('textarea.output').value, hint: [...panel.querySelectorAll('.hint')].map((n) => n.textContent).join('|') };
+  })()`);
+  const data = JSON.parse(json.out);
+  assert.equal(data.length, 3);
+  assert.deepEqual(data[0], { '姓名': '张三', '城市': '北京', '备注': '喜欢, 吃火锅' });
+  assert.deepEqual(data[1], { '姓名': '李四', '城市': '上海', '备注': '说 "你好"' });
+  assert.match(json.hint, /共 3 行 × 3 列（JSON）/);
+
+  const markdown = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelectorAll('select')[0].value = 'markdown';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(markdown, /^\| 姓名 \| 城市 \| 备注 \|/);
+  assert.match(markdown, /\| --- \| --- \| --- \|/);
+  assert.match(markdown, /\| 张三 \| 北京 \| 喜欢, 吃火锅 \|/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('textarea').value = '';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '转换').click();
+    return panel.querySelector('.error').textContent;
+  })()`);
+  assert.match(error, /请输入 CSV 内容/);
+});
+
+await openTool('units');
+await test('单位换算：默认换算、切换类别与温度', async () => {
+  const first = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    return { out: panel.querySelector('textarea.output').value, selects: [...panel.querySelectorAll('select')].map((s) => s.value) };
+  })()`);
+  assert.match(first.out, /^1 千米 = 1000 米/);
+  assert.match(first.out, /同类别换算：/);
+  assert.deepEqual(first.selects, ['length', 'km', 'm']);
+
+  const temperature = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    const category = panel.querySelectorAll('select')[0];
+    category.value = 'temperature';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    return { out: panel.querySelector('textarea.output').value, selects: [...panel.querySelectorAll('select')].map((s) => s.value) };
+  })()`);
+  assert.deepEqual(temperature.selects, ['temperature', 'c', 'f']);
+  assert.match(temperature.out, /^1 摄氏度（°C） = 33\.8 华氏度（°F）/);
+
+  const custom = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = '100';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '换算').click();
+    return panel.querySelector('textarea.output').value;
+  })()`);
+  assert.match(custom, /^100 摄氏度（°C） = 212 华氏度（°F）/);
+
+  const error = await js(`(() => {
+    const panel = document.querySelector('.tool-panel');
+    panel.querySelector('input.input').value = '';
+    [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '换算').click();
+    return panel.querySelector('.error').textContent;
+  })()`);
+  assert.match(error, /请输入数值/);
+});
+
+await openTool('watermark');
+await test('图片加水印：选择图片、添加水印并生成可下载预览', async () => {
+  const result = await js(`(async () => {
+    const panel = document.querySelector('.tool-panel');
+    const input = panel.querySelector('input[type=file]');
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#3366cc';
+    ctx.fillRect(0, 0, 120, 80);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    const file = new File([blob], 'bg.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const applyButton = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '添加水印');
+    const applyDisabledBefore = applyButton.disabled;
+    const info = [...panel.querySelectorAll('.hint')].map((n) => n.textContent).join('|');
+    applyButton.click();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const downloadButton = [...panel.querySelectorAll('button')].find((b) => b.textContent.trim() === '下载加水印图片');
+    return {
+      applyDisabledBefore,
+      info,
+      downloadDisabled: downloadButton.disabled,
+      metas: [...panel.querySelectorAll('.preview-meta')].map((n) => n.textContent),
+      pills: [...panel.querySelectorAll('.pill')].map((n) => n.textContent),
+      previews: [...panel.querySelectorAll('.preview-card img')].map((img) => img.src.startsWith('blob:') && img.naturalWidth > 0)
+    };
+  })()`);
+  assert.equal(result.applyDisabledBefore, false);
+  assert.match(result.info, /已选择：bg\.png（120 × 80 px/);
+  assert.equal(result.downloadDisabled, false);
+  assert.ok(result.metas[0].includes('120 × 80 px'));
+  assert.ok(result.metas[1].includes('image/png'));
+  assert.ok(result.pills.some((text) => text.includes('水印：方寸工具箱')));
+  assert.ok(result.pills.some((text) => text.includes('位置：右下角')));
+  assert.deepEqual(result.previews, [true, true]);
+});
+
 /* ------------------------------------------------------------ 截图 */
 
 console.log('\n[截图]');
@@ -788,6 +1064,16 @@ await js(`(() => {
 })()`);
 await screenshot('tool-diff.png', { fullPage: true });
 
+await openTool('regex');
+await js(`(() => {
+  const panel = document.querySelector('.tool-panel');
+  [...panel.querySelectorAll('button')].find((button) => button.textContent.trim() === '测试匹配').click();
+})()`);
+await screenshot('tool-regex.png', { fullPage: true });
+
+await openTool('units');
+await screenshot('tool-units.png', { fullPage: true });
+
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await openHome();
 await setTheme('light');
@@ -805,10 +1091,10 @@ await test('Service Worker 注册、接管页面，断网刷新后首页仍可�
   assert.equal(registration.active, true);
   assert.match(registration.scope, /^http:\/\/127\.0\.0\.1:\d+\/$/);
   await send('Page.reload');
-  await waitFor(`navigator.serviceWorker.controller !== null && document.querySelectorAll('.tool-card').length === 19`, 10000);
+  await waitFor(`navigator.serviceWorker.controller !== null && document.querySelectorAll('.tool-card').length === 26`, 10000);
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await send('Page.reload');
-  await waitFor(`document.readyState === 'complete' && document.querySelectorAll('.tool-card').length === 19`, 10000);
+  await waitFor(`document.readyState === 'complete' && document.querySelectorAll('.tool-card').length === 26`, 10000);
   assert.match(await js(`document.title`), /方寸工具箱/);
   assert.equal(await js(`document.documentElement.dataset.theme`), 'light');
   await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -823,7 +1109,7 @@ await test('单文件版：file:// 下双击可用，工具运行正常', async 
   assert.ok(fs.existsSync(single), '请先运行 node scripts/build-single.mjs');
   const appErrorsBefore = pageErrors.length;
   await send('Page.navigate', { url: pathToFileURL(single).href });
-  await waitFor(`document.readyState === 'complete' && document.querySelectorAll('.tool-card').length === 19`);
+  await waitFor(`document.readyState === 'complete' && document.querySelectorAll('.tool-card').length === 26`);
   assert.equal(await js(`document.querySelector('link[rel="manifest"]') === null`), true);
   await js(`location.hash = '#/tool/json'`);
   await waitFor(`document.querySelector('.tool-panel') !== null`);
